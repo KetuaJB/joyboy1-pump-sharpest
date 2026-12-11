@@ -8,10 +8,21 @@ EmberChase — an ignition-momentum scalper for pump.fun bonding curves. It buys
 
 ## Strategy
 
-- **Entry (ignition):** a coin aged 20–1500 slots, price up ≥ 20% from creation, last 10 trades showing ≥ 4 buys, ≥ 0.05 SOL net inflow and ≥ 3 distinct buyers, price within 3% of its 10-trade high, real SOL in [2, 70]. Buy min(0.06 SOL, the 1%-of-real-reserve cap).
-- **Pyramid:** one add-on of up to 0.06 SOL when the position is up ≥ 30% and inflow is still positive.
-- **Exit:** trailing stop 12% below the peak (armed at +10%), hard stop at −20%, take profit at +90%, or a 5000-slot time limit. Whole position sold every time.
+- **Entry (ignition):** a coin aged 20–1000 slots, price up ≥ 35% from creation and still rising over the last 10 trades, last 10 trades showing ≥ 5 buys, ≥ 0.12 SOL net inflow and ≥ 4 distinct buyers, price within 3% of its 10-trade high, real SOL in [5, 70]. Buy min(0.04 SOL, the 1%-of-real-reserve cap).
+- **Exit:** trailing stop 8% below the peak (armed at +8%), hard stop at −12%, take profit at +50%, or a 3000-slot time limit. Whole position sold every time.
 - **Guardrail probes:** if fewer than 20 distinct coins have been bought while 600+ coins have been seen, tiny 0.012 SOL probe round-trips keep the run above the 20-coin minimum.
+
+## Grade-local (dev window)
+
+Three variants were graded locally with the kit's `grade-local --driver process`:
+
+| Variant | Net PnL | Win rate | Round trips / coins | Max drawdown |
+|---|---|---|---|---|
+| v1 (loose entry, pyramid) | −2.90 SOL | 24.1% | 456 / 379 | 30.2% |
+| **v2 (final)** | **−1.08 SOL** | **27.7%** | **364 / 298** | **10.8%** |
+| v3 (earlier entry, 2x TP) | −1.47 SOL | 25.5% | 435 / 363 | 15.0% |
+
+Honest note: all three variants are net negative on the dev window — pump.fun momentum is a hard game and the dev sample is one 24-hour window. v2 is kept because it loses the least, with the lowest drawdown and the best win rate. The final 6-hour window is fresh data, so the dev score is not a forecast.
 
 ## Run it
 
