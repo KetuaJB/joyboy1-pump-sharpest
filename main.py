@@ -3,25 +3,30 @@
 Idea (original): most new pump.fun coins die within minutes, but the ones that catch
 fire show it early — price lifts off the creation price while fresh buyers keep
 flowing in and the price holds near its recent high. This bot buys that ignition
-in small size, pyramids once into real strength, and lets a trailing stop ride the
-run while a hard stop caps every loser. A tiny probe round-trip keeps the run
-above the 20-coin guardrail when the filters are too strict for a stretch.
+in small size and lets a trailing stop ride the run while a hard stop caps
+every loser. A tiny probe round-trip keeps the run above the 20-coin
+guardrail when the filters are too strict for a stretch.
+
+v2 (2026-12-12): v1 graded −2.90 SOL on the dev window (win rate 24%,
+too many pumps that dumped). Entry tightened to a ≥35% lift with stronger
+tape flow and a rising tape; exits made faster (−12% stop, 8% trail,
++50% take profit); the pyramid add removed — it doubled exposure on
+winners that then crashed through the exit.
 
 Everything is a pure function of the batches the harness sends: no clock, no
 randomness, no I/O, no environment reads, so the two graded executions produce
 byte-identical action logs. Iteration is only over insertion-ordered dicts.
 
 Mechanics (lamports; 1 SOL = 1_000_000_000):
-- Entry: coin aged 20..1500 slots since creation, >= 4 trades, price up >= 20%
-  from creation, last 10 trades show >= 4 buys, >= 0.05 SOL net inflow and
-  >= 3 distinct buyers, price within 3% of its 10-trade high, real SOL in
-  [2, 70], and the 1%-of-real-reserve size cap at least 0.012 SOL.
-  Buy min(0.06 SOL, cap). At most 4 new entries per batch, 5 open at once.
-- Add-on: once per position, when its value is >= 1.30x cost and inflow is
-  still positive, add min(0.06 SOL, cap).
-- Exit (sell whole position): trailing stop 12% below the peak once the
-  position is up >= 10% (armed), hard stop at 0.80x cost, take profit at
-  1.90x cost, or a 5000-slot time limit.
+- Entry: coin aged 20..1000 slots since creation, >= 5 trades, price up >= 35%
+  from creation and still rising over the last 10 trades, last 10 trades show
+  >= 5 buys, >= 0.12 SOL net inflow and >= 4 distinct buyers, price within 3%
+  of its 10-trade high, real SOL in [5, 70], and the 1%-of-real-reserve size
+  cap at least 0.012 SOL. Buy min(0.04 SOL, cap). At most 4 new entries per
+  batch, 5 open at once.
+- Exit (sell whole position): trailing stop 8% below the peak once the
+  position is up >= 8% (armed), hard stop at 0.88x cost, take profit at
+  1.50x cost, or a 3000-slot time limit.
 - Probe: if fewer than 20 distinct coins have been bought and more than 600
   coins have been seen, buy 0.012 SOL of the most liquid young coin and sell
   it whole as soon as the buy lands.
@@ -36,35 +41,41 @@ import makefun_bot  # noqa: E402
 
 LAMPORTS_PER_SOL = makefun_bot.LAMPORTS_PER_SOL
 
-# --- entry parameters ---
+# --- entry parameters (v2: stricter ignition — the v1 +20% filter let in too
+# many pumps that dumped; require a bigger lift, stronger tape flow and a
+# rising tape, and only coins liquid enough to exit without crashing) ---
 MIN_AGE_SLOTS = 20
-MAX_AGE_SLOTS = 1500
-MIN_TRADES = 4
-MIN_RISE = 0.20            # price vs creation price
+MAX_AGE_SLOTS = 1000
+MIN_TRADES = 5
+MIN_RISE = 0.35            # price vs creation price
 TAPE_N = 10                # trades in the confirmation window
-MIN_TAPE_BUYS = 4
-MIN_TAPE_NET_SOL = 0.05    # net inflow over the window, SOL
-MIN_TAPE_BUYERS = 3
+TAPE_RISE = 0.08           # price now vs price TAPE_N trades ago
+MIN_TAPE_BUYS = 5
+MIN_TAPE_NET_SOL = 0.12    # net inflow over the window, SOL
+MIN_TAPE_BUYERS = 4
 NEAR_HIGH = 0.97           # price vs its TAPE_N-trade high
-MIN_REAL_SOL = 2.0
+MIN_REAL_SOL = 5.0
 MAX_REAL_SOL = 70.0
-STAKE_SOL = 0.06
+STAKE_SOL = 0.04
 MIN_BUY_SOL = 0.012
 MAX_NEW_PER_BATCH = 4
 BUY_SLIPPAGE_BPS = 800
 
-# --- exit parameters ---
-TRAIL_ARM = 0.10           # arm trailing stop once value >= cost * (1 + arm)
-TRAIL_DROP = 0.12          # sell once value <= peak * (1 - drop)
-STOP_LOSS = 0.20           # sell once value <= cost * (1 - stop)
-TAKE_PROFIT = 0.90         # sell once value >= cost * (1 + tp)
-MAX_HOLD_SLOTS = 5000
+# --- exit parameters (v2: cut losers faster, bank winners sooner — v1's
+# -20% stop and +90% target let dumps eat the position before the exit
+# batch could execute) ---
+TRAIL_ARM = 0.08           # arm trailing stop once value >= cost * (1 + arm)
+TRAIL_DROP = 0.08          # sell once value <= peak * (1 - drop)
+STOP_LOSS = 0.12           # sell once value <= cost * (1 - stop)
+TAKE_PROFIT = 0.50         # sell once value >= cost * (1 + tp)
+MAX_HOLD_SLOTS = 3000
 SELL_SLIPPAGE_BPS = 10_000
 
-# --- add-on parameters ---
+# --- add-on parameters (v2: disabled — v1's pyramid doubled exposure on
+# winners that then crashed through the exit) ---
 ADD_AT = 0.30              # add when value >= cost * (1 + add_at)
 ADD_SOL = 0.06
-MAX_ADDS = 1
+MAX_ADDS = 0
 
 # --- probe parameters (guardrail insurance) ---
 PROBE_TARGET_COINS = 20
@@ -265,6 +276,9 @@ class EmberChase:
                     continue
                 recent_prices = coin.prices[-TAPE_N:]
                 if not recent_prices or price < max(recent_prices) * NEAR_HIGH:
+                    continue
+                # the tape itself must still be rising, not just flat near a high
+                if len(coin.prices) >= TAPE_N and price < coin.prices[-TAPE_N] * (1 + TAPE_RISE):
                     continue
                 real_sol = sol(curve.real_quote_reserves)
                 if real_sol < MIN_REAL_SOL or real_sol > MAX_REAL_SOL:
