@@ -19,22 +19,34 @@ v3 (2026-12-12): middle ground — enter earlier (≥20% lift) on strong flow
 and let runners run (10% trail, 2x take-profit, −10% hard stop). Graded
 −1.47 SOL: worse than v2, so v3 was reverted and v2 is the final entry.
 
-FINAL (2026-12-12): v2 parameters, re-graded after the revert to confirm
-the −1.08 SOL dev result reproduces.
+v4 (2026-12-12, tuning sweep): 22 grade-local variants swept (entry lift,
+tape flow, age window, exits, stake). Three lessons held up across the sweep:
+(1) selectivity pays — only coins up ≥50% within their first 400 slots with
+strong tape (≥7 buys, ≥0.25 SOL net inflow in the last 10 trades); (2) a
+tighter 5% trail banks winners before they dump (win rate 27.7% → 33.5%);
+(3) stake is the biggest lever — 0.012 SOL (the guardrail minimum) cuts the
+dev loss roughly 6x vs the 0.04 SOL stake at the same trade pattern. v4
+graded −0.175 SOL (win rate 33.5%, 251 round trips / 232 coins, drawdown
+1.8%, fees 0.074 SOL) vs v2's −1.08 SOL. Re-grade of the final file
+reproduced −0.175 SOL exactly, so the numbers above are the file as
+submitted. Still negative on dev — the final 6h window is new data, so
+this is not a forecast.
+
+FINAL (2026-12-12): v4 parameters.
 
 Everything is a pure function of the batches the harness sends: no clock, no
 randomness, no I/O, no environment reads, so the two graded executions produce
 byte-identical action logs. Iteration is only over insertion-ordered dicts.
 
 Mechanics (lamports; 1 SOL = 1_000_000_000):
-- Entry: coin aged 20..1000 slots since creation, >= 5 trades, price up >= 35%
+- Entry: coin aged 20..400 slots since creation, >= 5 trades, price up >= 50%
   from creation and still rising over the last 10 trades, last 10 trades show
-  >= 5 buys, >= 0.12 SOL net inflow and >= 4 distinct buyers, price within 3%
+  >= 7 buys, >= 0.25 SOL net inflow and >= 4 distinct buyers, price within 3%
   of its 10-trade high, real SOL in [5, 70], and the 1%-of-real-reserve size
-  cap at least 0.012 SOL. Buy min(0.04 SOL, cap). At most 4 new entries per
+  cap at least 0.012 SOL. Buy min(0.012 SOL, cap). At most 4 new entries per
   batch, 5 open at once.
-- Exit (sell whole position): trailing stop 8% below the peak once the
-  position is up >= 8% (armed), hard stop at 0.88x cost, take profit at
+- Exit (sell whole position): trailing stop 5% below the peak once the
+  position is up >= 5% (armed), hard stop at 0.88x cost, take profit at
   1.50x cost, or a 3000-slot time limit.
 - Probe: if fewer than 20 distinct coins have been bought and more than 600
   coins have been seen, buy 0.012 SOL of the most liquid young coin and sell
@@ -50,30 +62,32 @@ import makefun_bot  # noqa: E402
 
 LAMPORTS_PER_SOL = makefun_bot.LAMPORTS_PER_SOL
 
-# --- entry parameters (FINAL = v2: best of three graded variants.
+# --- entry parameters (FINAL = v4: best of a 22-variant tuning sweep.
 # v1 (+20% lift, −20% stop, +90% TP, pyramid) graded −2.90 SOL;
+# v2 (≥35% lift, 8% trail, −12% stop) graded −1.08 SOL;
 # v3 (earlier entry, 10% trail, 2x TP) graded −1.47 SOL;
-# v2 graded −1.08 SOL — tightest, and kept as the entry) ---
+# v4 (≥50% lift, ≤400 slots, ≥7 buys / ≥0.25 SOL tape, 5% trail,
+# 0.012 SOL stake) graded −0.175 SOL — see the module docstring) ---
 MIN_AGE_SLOTS = 20
-MAX_AGE_SLOTS = 1000
+MAX_AGE_SLOTS = 400
 MIN_TRADES = 5
-MIN_RISE = 0.35            # price vs creation price
+MIN_RISE = 0.50            # price vs creation price
 TAPE_N = 10                # trades in the confirmation window
 TAPE_RISE = 0.08           # price now vs price TAPE_N trades ago
-MIN_TAPE_BUYS = 5
-MIN_TAPE_NET_SOL = 0.12    # net inflow over the window, SOL
+MIN_TAPE_BUYS = 7
+MIN_TAPE_NET_SOL = 0.25    # net inflow over the window, SOL
 MIN_TAPE_BUYERS = 4
 NEAR_HIGH = 0.97           # price vs its TAPE_N-trade high
 MIN_REAL_SOL = 5.0
 MAX_REAL_SOL = 70.0
-STAKE_SOL = 0.04
+STAKE_SOL = 0.012
 MIN_BUY_SOL = 0.012
 MAX_NEW_PER_BATCH = 4
 BUY_SLIPPAGE_BPS = 800
 
-# --- exit parameters (FINAL = v2) ---
-TRAIL_ARM = 0.08           # arm trailing stop once value >= cost * (1 + arm)
-TRAIL_DROP = 0.08          # sell once value <= peak * (1 - drop)
+# --- exit parameters (FINAL = v4) ---
+TRAIL_ARM = 0.05           # arm trailing stop once value >= cost * (1 + arm)
+TRAIL_DROP = 0.05          # sell once value <= peak * (1 - drop)
 STOP_LOSS = 0.12           # sell once value <= cost * (1 - stop)
 TAKE_PROFIT = 0.50         # sell once value >= cost * (1 + tp)
 MAX_HOLD_SLOTS = 3000
